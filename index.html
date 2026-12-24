@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="在瀏覽器匯入問卷 JSON 作答，並匯出 JSON 或 Markdown。">
+<link rel="canonical" href="https://qg.rkgrbg.qzz.io/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%234b4540'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23ecd9be' stroke-width='2.5'/%3E%3C/svg%3E">
 <title>Dialogue Form</title>
 <style>
 :root{--bg:#fff;--soft:#f8f6f2;--line:#e6e2dc;--line2:#c9c3bb;--field:#8f8880;--text:#3b3733;--muted:#6f6962;--dark:#4b4540;--dark-hover:#35302c;--wood:#c3a173;--wood-soft:#f3ebde;--danger:#8c2f2b;--r:4px}
@@ -13,7 +18,9 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.75}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
+.locked{overflow:hidden}
 [hidden]{display:none!important}
+[tabindex="-1"]:focus{outline:none}
 :focus-visible{outline:2px solid var(--dark);outline-offset:2px}
 ::placeholder{color:#767069;opacity:1}
 .topbar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
@@ -62,7 +69,7 @@ button{cursor:pointer}
 .badge.answered{color:var(--text)}
 .badge.required{color:var(--danger)}
 .tool{min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font-size:13px}
-.tool[aria-pressed="true"]{color:var(--text);font-weight:600;text-decoration:underline;text-decoration-color:var(--wood);text-decoration-thickness:2px;text-underline-offset:6px}
+.tool[aria-pressed="true"],.tool[aria-expanded="true"]{color:var(--text);font-weight:600;text-decoration:underline;text-decoration-color:var(--wood);text-decoration-thickness:2px;text-underline-offset:6px}
 .textbox,.textarea,.select{width:100%;min-height:44px;padding:11px 13px;border:1px solid var(--field);border-radius:var(--r);background:var(--bg);font-size:16px;line-height:1.5}
 .textarea{min-height:110px;resize:vertical}
 .textarea.sm{min-height:72px}
@@ -105,7 +112,7 @@ button{cursor:pointer}
 .modal{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(59,55,51,.45)}
 .modal.show{display:flex}
 .modal-card{width:min(640px,100%);max-height:88vh;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--bg);border-radius:var(--r)}
-.modal-card h3{margin:0;font-size:17px;font-weight:500;letter-spacing:.04em}
+.modal-card h2{margin:0;font-size:17px;font-weight:500;letter-spacing:.04em}
 .modal-foot{display:flex;justify-content:flex-end;gap:10px}
 .notice{position:fixed;left:50%;bottom:96px;z-index:50;width:max-content;max-width:calc(100% - 32px);padding:10px 16px;border-radius:var(--r);background:var(--dark);color:#fff;font-size:14px;opacity:0;pointer-events:none;transform:translate(-50%,8px);transition:opacity .2s,transform .2s}
 .notice.show{opacity:1;transform:translate(-50%,0)}
@@ -117,7 +124,8 @@ button{cursor:pointer}
   .btn.primary:not(:disabled):hover{background:var(--dark-hover);border-color:var(--dark-hover)}
   .nav button:hover,.tool:hover{color:var(--text)}
   .ov-tools .tool[aria-pressed="true"]:hover{color:#fff}
-  .choice:not(:has(input:checked)):hover,.ov-row:hover,.draft:hover{background:var(--soft)}
+  .ov-row:hover,.draft:hover{background:var(--soft)}
+  .choice:not(:has(input:checked)):hover{background:var(--soft)}
   .scale-btn:hover{border-color:var(--muted)}
 }
 @media (max-width:860px){
@@ -148,8 +156,8 @@ button{cursor:pointer}
     <p id="docSub">本機問卷回答器</p>
   </div>
   <div class="top-actions">
-    <button class="btn sm menu-btn" id="menuBtn" type="button">章節</button>
-    <label class="btn sm primary" for="fileInput">匯入</label>
+    <button class="btn sm menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="sidebar">章節</button>
+    <button class="btn sm primary" id="importBtn" type="button">匯入</button>
     <input id="fileInput" type="file" accept=".json,application/json" hidden>
     <button class="btn sm hide-sm" id="pasteBtn" type="button">貼上</button>
     <button class="btn sm hide-sm" id="demoBtn" type="button">示範</button>
@@ -157,7 +165,7 @@ button{cursor:pointer}
 </header>
 
 <div class="layout">
-  <aside class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="問卷進度" tabindex="-1">
     <div>
       <div class="progress-row"><span id="progressText">尚未載入</span><span id="progressPct">0%</span></div>
       <div class="progress"><span id="progressBar"></span></div>
@@ -166,6 +174,7 @@ button{cursor:pointer}
     <div class="side-actions">
       <button class="btn sm" id="exportJsonBtn" type="button" disabled>匯出 JSON</button>
       <button class="btn sm primary" id="exportMdBtn" type="button" disabled>匯出 Markdown</button>
+      <button class="btn sm" id="homeBtn" type="button" disabled>回到首頁</button>
       <button class="btn sm ghost danger" id="resetBtn" type="button" disabled>清除本問卷回答</button>
     </div>
   </aside>
@@ -182,10 +191,10 @@ button{cursor:pointer}
 
 <div class="notice" id="notice" role="status" aria-live="polite"></div>
 
-<div class="modal" id="pasteModal">
+<div class="modal" id="pasteModal" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
   <div class="modal-card">
-    <h3>貼上問卷 JSON</h3>
-    <textarea class="textarea lg" id="pasteArea" spellcheck="false"></textarea>
+    <h2 id="pasteTitle">貼上問卷 JSON</h2>
+    <textarea class="textarea lg" id="pasteArea" aria-labelledby="pasteTitle" spellcheck="false"></textarea>
     <div class="modal-foot">
       <button class="btn" data-close="pasteModal" type="button">取消</button>
       <button class="btn primary" id="loadPasteBtn" type="button">載入</button>
@@ -203,11 +212,13 @@ button{cursor:pointer}
   const OTHER = "__other__";
   const STATUS_TEXT = { answered: "已回答", skipped: "略過", not_applicable: "不適用", referenced: "已說明於別處", unanswered: "未處理" };
 
+  const SAVE_DELAY = 250;
+
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const main = $("#main");
 
-  const state = { questionnaire: null, index: new Map(), answers: {}, section: 0, view: "section", onlyOpen: false, notesOpen: new Set() };
+  const state = { questionnaire: null, index: new Map(), answers: Object.create(null), section: 0, view: "section", onlyOpen: false, notesOpen: new Set() };
 
   const demo = {
     version: "2.0",
@@ -249,6 +260,11 @@ button{cursor:pointer}
   }
   const isHandled = q => statusOf(q) !== "";
 
+  let saveTimer = 0;
+  let returnFocus = null;
+
+  const plainMap = source => Object.assign(Object.create(null), source);
+
   function readDrafts() {
     let store = null;
     try { store = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "null"); } catch (_) { store = null; }
@@ -261,6 +277,7 @@ button{cursor:pointer}
         }
       } catch (_) {}
     }
+    store.drafts = plainMap(store.drafts);
     return store;
   }
 
@@ -268,7 +285,18 @@ button{cursor:pointer}
     localStorage.setItem(DRAFTS_KEY, JSON.stringify(store));
   }
 
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, SAVE_DELAY);
+  }
+
+  function flushSave() {
+    if (saveTimer) save();
+  }
+
   function save() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
     if (!state.questionnaire) return;
     const store = readDrafts();
     store.drafts[state.questionnaire.id] = {
@@ -281,19 +309,51 @@ button{cursor:pointer}
     try { writeDrafts(store); } catch (_) { toast("無法寫入本機儲存空間", true); }
   }
 
-  function normalizeAnswers(raw, index) {
-    const out = {};
+  function normalizeAnswers(raw) {
+    const out = Object.create(null);
     if (!raw || typeof raw !== "object") return out;
+    const text = v => typeof v === "string" ? v : "";
     Object.keys(raw).forEach(id => {
-      if (!index.has(id)) return;
       const v = raw[id];
       if (v && typeof v === "object" && !Array.isArray(v)) {
-        out[id] = { status: v.status || "", value: v.value ?? "", other: v.other || "", note: v.note || "" };
+        out[id] = { status: text(v.status), value: v.value ?? "", other: text(v.other), note: text(v.note) };
       } else {
         out[id] = { status: hasValue(v) ? "answered" : "", value: v ?? "", other: "", note: "" };
       }
     });
     return out;
+  }
+
+  function fitValue(q, value) {
+    if (!hasValue(value)) return "";
+    const allowed = v => q.options.includes(v) || (v === OTHER && allowsOther(q));
+    if (q.type === "checkbox") return (Array.isArray(value) ? value : [value]).filter(allowed);
+    if (q.type === "scale") {
+      const n = Array.isArray(value) ? NaN : Number(value);
+      return Number.isInteger(n) && n >= q.min && n <= q.max ? n : "";
+    }
+    const single = Array.isArray(value) ? value.join("、") : String(value);
+    return CHOICE_TYPES.includes(q.type) && !allowed(single) ? "" : single;
+  }
+
+  function reconcileAnswers() {
+    let changed = 0;
+    allQuestions().forEach(q => {
+      const entry = state.answers[q.id];
+      if (!entry) return;
+      if (HANDLED.includes(entry.status) && !allowsFlag(q, "allowSkip")) entry.status = "";
+      const before = entry.value;
+      entry.value = fitValue(q, before);
+      const lost = hasValue(before) && (Array.isArray(before) ? before.length !== entry.value.length : !hasValue(entry.value));
+      if (lost) {
+        changed += 1;
+        const previous = [].concat(before).map(v => v === OTHER ? `其他：${entry.other}` : v).join("、");
+        entry.note = [entry.note, `原本的答案：${previous}`].filter(Boolean).join("\n");
+      }
+      if (hasValue(entry.value)) entry.status = "answered";
+      else if (!HANDLED.includes(entry.status)) entry.status = "";
+    });
+    return changed;
   }
 
   function formatTime(iso) {
@@ -311,23 +371,28 @@ button{cursor:pointer}
 
   function validate(data) {
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("問卷必須是 JSON 物件");
+    if (data.format === "dialogue-form-answers") throw new Error("這是回答檔，請匯入問卷檔");
+    if (Number.isFinite(data.id)) data.id = String(data.id);
     if (!data.id || typeof data.id !== "string") throw new Error("缺少問卷 id");
     if (!Array.isArray(data.sections) || !data.sections.length) throw new Error("缺少 sections");
     const sectionIds = new Set();
     const questionIds = new Set();
     data.sections.forEach((sec, si) => {
       if (!sec || !sec.id || !sec.title || !Array.isArray(sec.questions)) throw new Error(`第 ${si + 1} 個區段格式不完整`);
+      sec.id = String(sec.id);
       if (sectionIds.has(sec.id)) throw new Error(`區段 id 重複：${sec.id}`);
       sectionIds.add(sec.id);
       sec.questions.forEach((q, qi) => {
         const where = `第 ${si + 1} 區第 ${qi + 1} 題`;
         if (!q || !q.id || !q.type || !q.label) throw new Error(`${where} 缺少 id、type 或 label`);
+        q.id = String(q.id);
         if (questionIds.has(q.id)) throw new Error(`題目 id 重複：${q.id}`);
         questionIds.add(q.id);
         if (!TYPES.includes(q.type)) throw new Error(`不支援題型：${q.type}`);
-        if (CHOICE_TYPES.includes(q.type) && (!Array.isArray(q.options) || !q.options.length || q.options.some(o => typeof o !== "string" || o === OTHER))) {
+        if (CHOICE_TYPES.includes(q.type) && (!Array.isArray(q.options) || !q.options.some(o => typeof o === "string" && o.trim()) || q.options.some(o => typeof o !== "string" || o === OTHER))) {
           throw new Error(`${q.id} 的 options 無效`);
         }
+        if (CHOICE_TYPES.includes(q.type)) q.options = [...new Set(q.options.filter(o => o.trim()))];
         if (q.type === "scale" && (!Number.isInteger(q.min) || !Number.isInteger(q.max) || q.max < q.min || q.max - q.min > 10)) {
           throw new Error(`${q.id} 的 scale min/max 無效`);
         }
@@ -339,8 +404,9 @@ button{cursor:pointer}
   }
 
   function safeParse(raw) {
+    const text = raw.trim().replace(/^\uFEFF/, "").replace(/^```\w*\s*\n([\s\S]*?)\n?```$/, "$1");
     let data;
-    try { data = JSON.parse(raw); } catch (_) { throw new Error("JSON 格式無法解析"); }
+    try { data = JSON.parse(text); } catch (_) { throw new Error("JSON 格式無法解析"); }
     validate(data);
     return data;
   }
@@ -350,17 +416,20 @@ button{cursor:pointer}
   }
 
   function openQuestionnaire(q) {
+    flushSave();
     const saved = readDrafts().drafts[q.id] || null;
     state.questionnaire = q;
     state.index = buildIndex(q);
-    state.answers = saved ? normalizeAnswers(saved.answers, state.index) : {};
+    state.answers = normalizeAnswers(saved && saved.answers);
+    const changed = reconcileAnswers();
     state.section = saved && Number.isInteger(saved.section) ? clampSection(saved.section) : 0;
     state.view = saved && saved.view === "overview" ? "overview" : "section";
     state.onlyOpen = false;
     state.notesOpen = new Set(Object.keys(state.answers).filter(id => state.answers[id].note));
     save();
     render();
-    toast(`已載入：${q.title || "未命名問卷"}`);
+    focusHeading();
+    toast(changed ? `${changed} 題的選項已變更，原本的答案移到備註` : `已載入：${q.title || "未命名問卷"}`);
   }
 
   function render() {
@@ -375,14 +444,14 @@ button{cursor:pointer}
 
   function emptyHTML() {
     const drafts = Object.values(readDrafts().drafts)
-      .filter(d => d && d.questionnaire)
+      .filter(d => d && d.questionnaire && d.questionnaire.id)
       .sort((a, b) => String(b.savedAt || "").localeCompare(String(a.savedAt || "")));
     const rows = drafts.map(d => `<div class="draft-row"><button type="button" class="draft" data-resume="${esc(d.questionnaire.id)}"><span>${esc(d.questionnaire.title || "未命名問卷")}</span><span>${esc(formatTime(d.savedAt))}</span></button><button type="button" class="btn sm ghost" data-remove-draft="${esc(d.questionnaire.id)}">刪除</button></div>`).join("");
     return `<div class="empty">
-      <h2>尚未載入問卷</h2>
+      <h2 tabindex="-1">尚未載入問卷</h2>
       <p>匯入 JSON 檔，或貼上 JSON 文字。</p>
       <div class="empty-actions">
-        <label class="btn primary" for="fileInput">匯入 JSON 檔</label>
+        <button type="button" class="btn primary" data-act="import">匯入 JSON 檔</button>
         <button type="button" class="btn" data-act="paste">貼上 JSON</button>
         <button type="button" class="btn" data-act="demo">載入示範</button>
       </div>
@@ -397,7 +466,7 @@ button{cursor:pointer}
       : `<p class="q-empty">此區段沒有題目。</p>`;
     return `<header class="sec-head">
       <p class="kicker">${index + 1} / ${state.questionnaire.sections.length}</p>
-      <h2>${esc(sec.title)}</h2>
+      <h2 tabindex="-1">${esc(sec.title)}</h2>
       ${sec.description ? `<p>${esc(sec.description)}</p>` : ""}
     </header>
     <div class="qlist">${body}</div>`;
@@ -415,7 +484,7 @@ button{cursor:pointer}
     }).join("");
     return `<header class="sec-head">
       <p class="kicker">總覽</p>
-      <h2>${esc(state.questionnaire.title || "問卷")}</h2>
+      <h2 tabindex="-1">${esc(state.questionnaire.title || "問卷")}</h2>
       <p>已處理 ${handled} / ${all.length}${requiredOpen ? `，必填未處理 ${requiredOpen}` : ""}</p>
     </header>
     <div class="ov-tools"><button type="button" class="tool" data-act="toggle-open" aria-pressed="${state.onlyOpen}">只看未處理</button></div>
@@ -434,6 +503,13 @@ button{cursor:pointer}
     return `<button type="button" class="tool" data-act="status" data-id="${esc(id)}" data-status="${status}" aria-pressed="${current === status}">${label}</button>`;
   }
 
+  const labelId = q => {
+    const { sectionIndex, no } = state.index.get(q.id);
+    return `q-${sectionIndex}-${no}`;
+  };
+
+  const nameAttrs = q => `aria-labelledby="${labelId(q)}"${q.description ? ` aria-describedby="${labelId(q)}-desc"` : ""}`;
+
   function cardHTML(q, no) {
     const id = esc(q.id);
     const entry = getEntry(q.id);
@@ -445,23 +521,23 @@ button{cursor:pointer}
       tools.push(toolHTML(q.id, "referenced", "已說明於別處", entry.status));
     }
     if (allowsFlag(q, "allowNote")) {
-      tools.push(`<button type="button" class="tool" data-act="note" data-id="${id}" aria-pressed="${showNote}">備註</button>`);
+      tools.push(`<button type="button" class="tool" data-act="note" data-id="${id}" aria-expanded="${showNote}">備註</button>`);
     }
     const placeholder = entry.status === "referenced" ? "在哪裡說明（可留空）" : "備註（可留空）";
     return `<article class="q" data-card="${id}">
       <div class="q-head">
-        <div class="q-title"><span class="q-no">${pad(no)}</span><h3 class="q-label">${esc(q.label)}${q.required ? '<span class="req">必填</span>' : ""}</h3></div>
+        <div class="q-title"><span class="q-no">${pad(no)}</span><h3 class="q-label" id="${labelId(q)}">${esc(q.label)}${q.required ? '<span class="req">必填</span>' : ""}</h3></div>
         ${badgeHTML(q)}
       </div>
-      ${q.description ? `<p class="q-desc">${esc(q.description)}</p>` : ""}
+      ${q.description ? `<p class="q-desc" id="${labelId(q)}-desc">${esc(q.description)}</p>` : ""}
       <div class="q-body">${controlHTML(q, entry)}</div>
       ${tools.length ? `<div class="q-tools">${tools.join("")}</div>` : ""}
-      ${showNote ? `<div class="q-note"><textarea class="textarea sm" data-note="${id}" placeholder="${esc(placeholder)}">${esc(entry.note)}</textarea></div>` : ""}
+      ${showNote ? `<div class="q-note"><textarea class="textarea sm" data-note="${id}" aria-label="備註" placeholder="${esc(placeholder)}">${esc(entry.note)}</textarea></div>` : ""}
     </article>`;
   }
 
   function otherFieldHTML(q, entry, visible) {
-    return visible ? `<input class="textbox other-input" type="text" data-other="${esc(q.id)}" value="${esc(entry.other)}" placeholder="請輸入其他答案" autocomplete="off">` : "";
+    return visible ? `<input class="textbox other-input" type="text" data-other="${esc(q.id)}" value="${esc(entry.other)}" aria-label="其他答案" placeholder="請輸入其他答案" autocomplete="off">` : "";
   }
 
   function choiceHTML(q, value, label, checked) {
@@ -473,21 +549,21 @@ button{cursor:pointer}
     const id = esc(q.id);
     const value = entry.value;
     if (q.type === "text") {
-      return `<input class="textbox" type="text" data-q="${id}" value="${esc(value)}" placeholder="${esc(q.placeholder || "")}" autocomplete="off">`;
+      return `<input class="textbox" type="text" data-q="${id}" ${nameAttrs(q)} value="${esc(value)}" placeholder="${esc(q.placeholder || "")}" autocomplete="off">`;
     }
     if (q.type === "textarea") {
-      return `<textarea class="textarea" data-q="${id}" placeholder="${esc(q.placeholder || "")}">${esc(value)}</textarea>`;
+      return `<textarea class="textarea" data-q="${id}" ${nameAttrs(q)} placeholder="${esc(q.placeholder || "")}">${esc(value)}</textarea>`;
     }
     if (q.type === "select") {
       const options = q.options.map(o => `<option value="${esc(o)}"${value === o ? " selected" : ""}>${esc(o)}</option>`).join("");
       const other = allowsOther(q) ? `<option value="${OTHER}"${value === OTHER ? " selected" : ""}>其他（自行填寫）</option>` : "";
-      return `<select class="select" data-q="${id}"><option value="">請選擇</option>${options}${other}</select>${otherFieldHTML(q, entry, value === OTHER)}`;
+      return `<select class="select" data-q="${id}" ${nameAttrs(q)}><option value="">請選擇</option>${options}${other}</select>${otherFieldHTML(q, entry, value === OTHER)}`;
     }
     if (q.type === "radio" || q.type === "checkbox") {
       const picked = q.type === "radio" ? [value] : (Array.isArray(value) ? value : []);
       const rows = q.options.map(o => choiceHTML(q, o, o, picked.includes(o)));
       if (allowsOther(q)) rows.push(choiceHTML(q, OTHER, "其他（自行填寫）", picked.includes(OTHER)));
-      return `<div class="choices">${rows.join("")}</div>${otherFieldHTML(q, entry, picked.includes(OTHER))}`;
+      return `<div class="choices" role="${q.type === "radio" ? "radiogroup" : "group"}" ${nameAttrs(q)}>${rows.join("")}</div>${otherFieldHTML(q, entry, picked.includes(OTHER))}`;
     }
     if (q.type === "scale") {
       const current = hasValue(value) ? Number(value) : null;
@@ -495,7 +571,7 @@ button{cursor:pointer}
       for (let n = q.min; n <= q.max; n++) {
         buttons.push(`<button type="button" class="scale-btn" data-act="scale" data-q="${id}" data-value="${n}" aria-pressed="${current === n}">${n}</button>`);
       }
-      return `<div class="scale">${buttons.join("")}</div><div class="scale-ends"><span>${esc(q.minLabel || "")}</span><span>${esc(q.maxLabel || "")}</span></div>`;
+      return `<div class="scale" role="group" ${nameAttrs(q)}>${buttons.join("")}</div><div class="scale-ends"><span>${esc(q.minLabel || "")}</span><span>${esc(q.maxLabel || "")}</span></div>`;
     }
     return "";
   }
@@ -541,16 +617,39 @@ button{cursor:pointer}
     renderBottom();
   }
 
+  function focusSelector(el) {
+    const { status, act, value } = el.dataset;
+    if (status) return `[data-status="${status}"]`;
+    if (act === "note") return '[data-act="note"]';
+    if (value) return `[data-value="${value}"]`;
+    if (el.matches("input[type=radio], input[type=checkbox]")) return `input[value="${cssEsc(el.value)}"]`;
+    return el.tagName === "SELECT" ? "select" : "";
+  }
+
   function refreshCard(id) {
     const meta = state.index.get(id);
-    const el = document.querySelector(`[data-card="${cssEsc(id)}"]`);
-    if (meta && el) el.outerHTML = cardHTML(meta.q, meta.no);
+    const findCard = () => $(`[data-card="${cssEsc(id)}"]`, main);
+    const card = findCard();
+    if (!meta || !card) return;
+    const focused = card.contains(document.activeElement) ? focusSelector(document.activeElement) : "";
+    card.outerHTML = cardHTML(meta.q, meta.no);
+    const target = focused && $(focused, findCard());
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  function focusHeading() {
+    const heading = $("h2", main);
+    if (heading) heading.focus({ preventScroll: true });
   }
 
   function setBadge(id) {
     const q = state.index.get(id).q;
     const el = document.querySelector(`[data-badge="${cssEsc(id)}"]`);
     if (el) el.outerHTML = badgeHTML(q);
+    const { status } = getEntry(id);
+    $$("[data-status]", $(`[data-card="${cssEsc(id)}"]`, main) || main).forEach(btn => {
+      if (btn.dataset.id === id) btn.setAttribute("aria-pressed", String(btn.dataset.status === status));
+    });
   }
 
   function setValue(id, value) {
@@ -618,40 +717,66 @@ button{cursor:pointer}
     render();
     requestAnimationFrame(() => {
       const el = document.querySelector(`[data-card="${cssEsc(id)}"]`);
-      if (el) el.scrollIntoView({ block: "start" });
+      if (!el) return;
+      el.scrollIntoView({ block: "start" });
+      const heading = $(".q-label", el);
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
     });
   }
 
   function goSection(index) {
     state.view = "section";
     state.section = clampSection(index);
+    showFromTop();
+  }
+
+  function showFromTop() {
     save();
     render();
     window.scrollTo({ top: 0 });
+    focusHeading();
+  }
+
+  function goHome() {
+    flushSave();
+    state.questionnaire = null;
+    state.index = new Map();
+    state.answers = Object.create(null);
+    state.notesOpen = new Set();
+    closeDrawer();
+    render();
+    window.scrollTo({ top: 0 });
+    focusHeading();
   }
 
   function resumeDraft(id) {
     const draft = readDrafts().drafts[id];
-    if (draft && draft.questionnaire) openQuestionnaire(draft.questionnaire);
+    if (!draft) { renderMain(); return; }
+    try {
+      validate(draft.questionnaire);
+      openQuestionnaire(draft.questionnaire);
+    } catch (err) { toast(`草稿無法開啟：${err.message}`, true); }
   }
 
   function removeDraft(id) {
     if (!confirm("刪除這份本機草稿？回答會一併刪除。")) return;
     const store = readDrafts();
     delete store.drafts[id];
-    try { writeDrafts(store); } catch (_) {}
+    try { writeDrafts(store); } catch (_) { toast("無法寫入本機儲存空間", true); }
     renderMain();
+    focusHeading();
   }
 
   function resetAnswers() {
     if (!state.questionnaire) return;
     if (!confirm("清除本問卷所有回答？此動作無法復原。")) return;
-    state.answers = {};
+    state.answers = Object.create(null);
     state.notesOpen = new Set();
     state.section = 0;
     state.view = "section";
-    save();
-    render();
+    closeDrawer();
+    showFromTop();
     toast("已清除回答");
   }
 
@@ -664,6 +789,8 @@ button{cursor:pointer}
     });
     return counts;
   }
+
+  const picksOther = value => value === OTHER || (Array.isArray(value) && value.includes(OTHER));
 
   function answerText(q, entry) {
     if (!hasValue(entry.value)) return null;
@@ -682,7 +809,7 @@ button{cursor:pointer}
       required: Boolean(q.required),
       status: statusOf(q) || "unanswered",
       answer: answerText(q, entry),
-      other: entry.other || "",
+      other: picksOther(entry.value) ? entry.other : "",
       note: entry.note || ""
     };
   }
@@ -702,16 +829,17 @@ button{cursor:pointer}
   function buildMarkdown(now) {
     const qn = state.questionnaire;
     const c = countStatuses(allQuestions());
-    let md = `# ${qn.title || "問卷回答"}\n\n`;
+    const oneLine = text => String(text).replace(/\s*\n\s*/g, " ");
+    let md = `# ${oneLine(qn.title || "問卷回答")}\n\n`;
     if (qn.description) md += `${qn.description}\n\n`;
     md += `> 匯出時間：${now}\n`;
     md += `> 已回答 ${c.answered}、略過 ${c.skipped}、不適用 ${c.not_applicable}、已說明於別處 ${c.referenced}、未處理 ${c.unanswered}（其中必填 ${c.requiredUnanswered}）\n\n`;
     qn.sections.forEach(sec => {
-      md += `## ${sec.title}\n\n`;
+      md += `## ${oneLine(sec.title)}\n\n`;
       sec.questions.forEach(q => {
         const r = responseOf(q);
         const text = r.answer === null ? "（未回答）" : (Array.isArray(r.answer) ? r.answer.join("、") : String(r.answer));
-        md += `### ${q.label}${q.required ? "（必填）" : ""}\n\n`;
+        md += `### ${oneLine(q.label)}${q.required ? "（必填）" : ""}\n\n`;
         md += `狀態：${STATUS_TEXT[r.status]}\n\n`;
         md += `${text}\n\n`;
         if (r.note) md += `備註：${r.note}\n\n`;
@@ -756,23 +884,63 @@ button{cursor:pointer}
     toast.timer = setTimeout(() => node.classList.remove("show"), 2400);
   }
 
+  function setInert(selectors, inert) {
+    $$(selectors).forEach(el => el.toggleAttribute("inert", inert));
+    document.documentElement.classList.toggle("locked", inert);
+  }
+
+  function restoreFocus() {
+    const target = returnFocus;
+    returnFocus = null;
+    if (target && target.isConnected) target.focus({ preventScroll: true });
+  }
+
   function openDrawer() {
+    returnFocus = document.activeElement;
     $("#sidebar").classList.add("open");
     $("#scrim").hidden = false;
+    $("#menuBtn").setAttribute("aria-expanded", "true");
+    setInert(".topbar, #main, #bottomBar", true);
+    $("#sidebar").focus({ preventScroll: true });
   }
 
   function closeDrawer() {
+    if (!$("#sidebar").classList.contains("open")) return;
     $("#sidebar").classList.remove("open");
     $("#scrim").hidden = true;
+    $("#menuBtn").setAttribute("aria-expanded", "false");
+    setInert(".topbar, #main, #bottomBar", false);
+    restoreFocus();
   }
 
   function openPaste() {
+    returnFocus = document.activeElement;
     $("#pasteModal").classList.add("show");
+    setInert(".topbar, .layout, #bottomBar", true);
     $("#pasteArea").focus();
   }
 
   function closeModal(id) {
-    document.getElementById(id).classList.remove("show");
+    const modal = document.getElementById(id);
+    if (!modal.classList.contains("show")) return;
+    modal.classList.remove("show");
+    setInert(".topbar, .layout, #bottomBar", false);
+    restoreFocus();
+  }
+
+  function pickFile() {
+    $("#fileInput").click();
+  }
+
+  function syncFromOtherTab(ev) {
+    if (ev.key !== DRAFTS_KEY) return;
+    if (!state.questionnaire) { renderMain(); return; }
+    const draft = readDrafts().drafts[state.questionnaire.id];
+    if (!draft || saveTimer) return;
+    state.answers = normalizeAnswers(draft.answers);
+    reconcileAnswers();
+    Object.keys(state.answers).filter(id => state.answers[id].note).forEach(id => state.notesOpen.add(id));
+    render();
   }
 
   main.addEventListener("click", ev => {
@@ -786,6 +954,7 @@ button{cursor:pointer}
       case "note": return toggleNote(el.dataset.id);
       case "scale": return clickScale(el.dataset.q, Number(el.dataset.value));
       case "toggle-open": state.onlyOpen = !state.onlyOpen; return renderMain();
+      case "import": return pickFile();
       case "paste": return openPaste();
       case "demo": return openQuestionnaire(demo);
       default: return;
@@ -794,12 +963,15 @@ button{cursor:pointer}
 
   main.addEventListener("input", ev => {
     const el = ev.target;
-    if (el.matches("[data-note]")) { ensure(el.dataset.note).note = el.value; save(); return; }
-    if (el.matches("[data-other]")) { ensure(el.dataset.other).other = el.value; save(); return; }
+    if (el.matches("[data-note]")) { ensure(el.dataset.note).note = el.value; scheduleSave(); return; }
+    if (el.matches("[data-other]")) { ensure(el.dataset.other).other = el.value; scheduleSave(); return; }
     if (el.matches("textarea[data-q], input.textbox[data-q]")) {
-      setValue(el.dataset.q, el.value);
-      setBadge(el.dataset.q);
-      save();
+      const { q } = state.index.get(el.dataset.q);
+      const before = statusOf(q);
+      setValue(q.id, el.value);
+      scheduleSave();
+      if (statusOf(q) === before) return;
+      setBadge(q.id);
       updateChrome();
     }
   });
@@ -815,18 +987,14 @@ button{cursor:pointer}
     if (btn.dataset.view === "overview") state.view = "overview";
     else { state.view = "section"; state.section = Number(btn.dataset.section); }
     closeDrawer();
-    save();
-    render();
-    window.scrollTo({ top: 0 });
+    showFromTop();
   });
 
   $("#prevBtn").addEventListener("click", () => goSection(state.section - 1));
   $("#nextBtn").addEventListener("click", () => {
     if (state.section >= state.questionnaire.sections.length - 1) {
       state.view = "overview";
-      save();
-      render();
-      window.scrollTo({ top: 0 });
+      showFromTop();
     } else {
       goSection(state.section + 1);
     }
@@ -840,20 +1008,25 @@ button{cursor:pointer}
   $("#exportJsonBtn").addEventListener("click", () => exportAnswers("json"));
   $("#exportMdBtn").addEventListener("click", () => exportAnswers("md"));
   $("#resetBtn").addEventListener("click", resetAnswers);
+  $("#homeBtn").addEventListener("click", goHome);
+  $("#importBtn").addEventListener("click", pickFile);
 
   $("#fileInput").addEventListener("change", async ev => {
     const file = ev.target.files && ev.target.files[0];
     ev.target.value = "";
     if (!file) return;
-    try { openQuestionnaire(safeParse(await file.text())); } catch (err) { toast(err.message, true); }
+    let text;
+    try { text = await file.text(); } catch (_) { toast("無法讀取檔案", true); return; }
+    try { openQuestionnaire(safeParse(text)); } catch (err) { toast(err.message, true); }
   });
   $("#demoBtn").addEventListener("click", () => openQuestionnaire(demo));
   $("#pasteBtn").addEventListener("click", openPaste);
   $("#loadPasteBtn").addEventListener("click", () => {
     try {
-      openQuestionnaire(safeParse($("#pasteArea").value));
+      const questionnaire = safeParse($("#pasteArea").value);
       $("#pasteArea").value = "";
       closeModal("pasteModal");
+      openQuestionnaire(questionnaire);
     } catch (err) { toast(err.message, true); }
   });
   $$("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
@@ -861,6 +1034,11 @@ button{cursor:pointer}
   document.addEventListener("keydown", ev => {
     if (ev.key === "Escape") { closeDrawer(); closeModal("pasteModal"); }
   });
+
+  matchMedia("(min-width:861px)").addEventListener("change", closeDrawer);
+  window.addEventListener("storage", syncFromOtherTab);
+  window.addEventListener("pagehide", flushSave);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
 
   render();
 })();
