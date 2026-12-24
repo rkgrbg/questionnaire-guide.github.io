@@ -142,7 +142,8 @@ button{cursor:pointer}
 .notice{position:fixed;left:50%;bottom:96px;z-index:50;width:max-content;max-width:calc(100% - 32px);padding:10px 16px;border-radius:var(--r);border:1px solid var(--line2);background:var(--raised);color:var(--text);font-size:14px;opacity:0;pointer-events:none;transform:translate(-50%,8px);transition:opacity .2s,transform .2s}
 .notice.show{opacity:1;transform:translate(-50%,0)}
 .notice.error{border-color:var(--error);background:var(--error);color:#fff}
-.menu-btn{display:none}
+.menu-btn,.export-bar,.narrow{display:none}
+.bottombar .btn{gap:0}
 @media (hover:hover){
   .btn:not(:disabled):hover{border-color:var(--muted)}
   .btn.ghost:not(:disabled):hover{border-color:var(--line2)}
@@ -156,6 +157,9 @@ button{cursor:pointer}
 @media (max-width:860px){
   .layout{grid-template-columns:minmax(0,1fr)}
   .menu-btn{display:inline-flex}
+  .export-bar:not([hidden]){display:flex}
+  .export-bar .btn{flex:1}
+  .narrow{display:inline}
   .sidebar{position:fixed;top:0;bottom:0;left:0;width:min(86vw,320px);max-height:none;padding:20px;background:var(--surface);z-index:30;transform:translateX(-104%);visibility:hidden;transition:transform .22s ease,visibility .22s;padding-top:max(20px,env(safe-area-inset-top))}
   .sidebar.open{transform:none;visibility:visible}
 }
@@ -197,8 +201,8 @@ button{cursor:pointer}
     </div>
     <nav class="nav" id="sectionNav" aria-label="章節"></nav>
     <div class="side-actions">
-      <button class="btn sm" id="exportJsonBtn" type="button" disabled>匯出 JSON</button>
-      <button class="btn sm primary" id="exportMdBtn" type="button" disabled>匯出 Markdown</button>
+      <button class="btn sm" id="exportJsonBtn" data-export="json" type="button" disabled>匯出 JSON</button>
+      <button class="btn sm primary" id="exportMdBtn" data-export="md" type="button" disabled>匯出 Markdown</button>
       <button class="btn sm" id="homeBtn" type="button" disabled>回到首頁</button>
       <button class="btn sm ghost danger" id="resetBtn" type="button" disabled>清除本問卷回答</button>
     </div>
@@ -212,6 +216,11 @@ button{cursor:pointer}
   <button class="btn" id="prevBtn" type="button">上一區</button>
   <div class="bar-mid" id="barMid"><span class="status"></span></div>
   <button class="btn primary" id="nextBtn" type="button">下一區</button>
+</nav>
+
+<nav class="bottombar export-bar" id="exportBar" aria-label="匯出回答" hidden>
+  <button class="btn" data-export="json" type="button">匯出 JSON</button>
+  <button class="btn primary" data-export="md" type="button">匯出 Markdown</button>
 </nav>
 
 <div class="notice" id="notice" role="status" aria-live="polite"></div>
@@ -652,9 +661,10 @@ button{cursor:pointer}
     const qn = state.questionnaire;
     const visible = Boolean(qn) && state.view === "section";
     bar.hidden = !visible;
+    $("#exportBar").hidden = !qn || visible;
     if (!visible) return;
     $("#prevBtn").disabled = state.section === 0;
-    $("#nextBtn").textContent = state.section >= qn.sections.length - 1 ? "總覽" : "下一區";
+    $("#nextBtn").innerHTML = state.section >= qn.sections.length - 1 ? '總覽<span class="narrow">與匯出</span>' : "下一區";
     const progress = progressOf(qn.sections[state.section]);
     const fresh = state.section === state.freshSection;
     const status = `${markHTML(progress, fresh)}<span>${progress.complete ? "本區完成" : `${progress.done} / ${progress.total} 題`}</span>`;
@@ -965,7 +975,7 @@ button{cursor:pointer}
     $("#sidebar").classList.add("open");
     $("#scrim").hidden = false;
     $("#menuBtn").setAttribute("aria-expanded", "true");
-    setInert(".topbar, #main, #bottomBar", true);
+    setInert(".topbar, #main, .bottombar", true);
     $("#sidebar").focus({ preventScroll: true });
   }
 
@@ -974,14 +984,26 @@ button{cursor:pointer}
     $("#sidebar").classList.remove("open");
     $("#scrim").hidden = true;
     $("#menuBtn").setAttribute("aria-expanded", "false");
-    setInert(".topbar, #main, #bottomBar", false);
+    setInert(".topbar, #main, .bottombar", false);
     restoreFocus();
   }
 
-  function openPaste() {
-    returnFocus = document.activeElement;
+  let reading = false;
+
+  async function pasteFromClipboard() {
+    if (reading) return;
+    reading = true;
+    const trigger = document.activeElement;
+    let text;
+    try { text = await navigator.clipboard.readText(); } catch (_) { openPaste(trigger); return; } finally { reading = false; }
+    if (!text.trim()) { toast("剪貼簿沒有文字", true); return; }
+    try { openQuestionnaire(safeParse(text)); } catch (err) { toast(`剪貼簿內容無法載入：${err.message}`, true); }
+  }
+
+  function openPaste(trigger) {
+    returnFocus = trigger;
     $("#pasteModal").classList.add("show");
-    setInert(".topbar, .layout, #bottomBar", true);
+    setInert(".topbar, .layout, .bottombar", true);
     $("#pasteArea").focus();
   }
 
@@ -989,7 +1011,7 @@ button{cursor:pointer}
     const modal = document.getElementById(id);
     if (!modal.classList.contains("show")) return;
     modal.classList.remove("show");
-    setInert(".topbar, .layout, #bottomBar", false);
+    setInert(".topbar, .layout, .bottombar", false);
     restoreFocus();
   }
 
@@ -1020,7 +1042,7 @@ button{cursor:pointer}
       case "scale": return clickScale(el.dataset.q, Number(el.dataset.value));
       case "toggle-open": state.onlyOpen = !state.onlyOpen; return renderMain();
       case "import": return pickFile();
-      case "paste": return openPaste();
+      case "paste": return pasteFromClipboard();
       case "demo": return openQuestionnaire(demo);
       default: return;
     }
@@ -1070,8 +1092,7 @@ button{cursor:pointer}
     else openDrawer();
   });
   $("#scrim").addEventListener("click", closeDrawer);
-  $("#exportJsonBtn").addEventListener("click", () => exportAnswers("json"));
-  $("#exportMdBtn").addEventListener("click", () => exportAnswers("md"));
+  $$("[data-export]").forEach(btn => btn.addEventListener("click", () => exportAnswers(btn.dataset.export)));
   $("#resetBtn").addEventListener("click", resetAnswers);
   $("#homeBtn").addEventListener("click", goHome);
   $("#importBtn").addEventListener("click", pickFile);
@@ -1085,7 +1106,7 @@ button{cursor:pointer}
     try { openQuestionnaire(safeParse(text)); } catch (err) { toast(err.message, true); }
   });
   $("#demoBtn").addEventListener("click", () => openQuestionnaire(demo));
-  $("#pasteBtn").addEventListener("click", openPaste);
+  $("#pasteBtn").addEventListener("click", pasteFromClipboard);
   $("#loadPasteBtn").addEventListener("click", () => {
     try {
       const questionnaire = safeParse($("#pasteArea").value);
